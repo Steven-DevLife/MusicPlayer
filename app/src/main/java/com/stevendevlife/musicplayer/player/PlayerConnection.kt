@@ -1,0 +1,117 @@
+package com.stevendevlife.musicplayer.player
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.core.content.ContextCompat
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class PlayerUiState(
+    val mediaId: String? = null,
+    val title: String? = null,
+    val artist: String? = null,
+    val isPlaying: Boolean = false,
+    val durationMs: Long = 0L,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF
+)
+
+class PlayerConnection(private val context: Context) {
+
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var controller: MediaController? = null
+
+    private val _state = MutableStateFlow(PlayerUiState())
+    val state: StateFlow<PlayerUiState> = _state.asStateFlow()
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            publish(player)
+        }
+    }
+
+    /** À appeler depuis MainActivity.onStart() */
+    fun connect() {
+        if (controllerFuture != null) return
+        val token = SessionToken(context, ComponentName(context, MusicService::class.java))
+        val future = MediaController.Builder(context, token).buildAsync()
+        controllerFuture = future
+        future.addListener({
+            val c = try {
+                future.get()
+            } catch (e: Exception) {
+                controllerFuture = null
+                return@addListener
+            }
+            controller = c
+            c.addListener(listener)
+            publish(c)
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    /** À appeler depuis MainActivity.onStop(). Le service, lui, continue de jouer. */
+    fun disconnect() {
+        controller?.removeListener(listener)
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controller = null
+        controllerFuture = null
+    }
+
+    fun playQueue(items: List<MediaItem>, startIndex: Int) {
+        val c = controller ?: return
+        c.setMediaItems(items, startIndex, C.TIME_UNSET)
+        c.prepare()
+        c.play()
+    }
+
+    fun togglePlayPause() {
+        val c = controller ?: return
+        if (c.isPlaying) c.pause() else c.play()
+    }
+
+    fun skipToNext() { controller?.seekToNextMediaItem() }
+
+    fun skipToPrevious() { controller?.seekToPreviousMediaItem() }
+
+    // --- Nouveautés du jalon 3 ---
+
+    /** Position actuelle dans le morceau, en millisecondes (l'UI l'interroge régulièrement). */
+    fun currentPosition(): Long = controller?.currentPosition ?: 0L
+
+    fun seekTo(positionMs: Long) { controller?.seekTo(positionMs) }
+
+    fun toggleShuffle() {
+        val c = controller ?: return
+        c.shuffleModeEnabled = !c.shuffleModeEnabled
+    }
+
+    /** Off → toute la file → un seul morceau → off */
+    fun cycleRepeatMode() {
+        val c = controller ?: return
+        c.repeatMode = when (c.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    private fun publish(player: Player) {
+        val item = player.currentMediaItem
+        _state.value = PlayerUiState(
+            mediaId = item?.mediaId,
+            title = item?.mediaMetadata?.title?.toString(),
+            artist = item?.mediaMetadata?.artist?.toString(),
+            isPlaying = player.isPlaying,
+            durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L,
+            shuffleEnabled = player.shuffleModeEnabled,
+            repeatMode = player.repeatMode
+        )
+    }
+}
