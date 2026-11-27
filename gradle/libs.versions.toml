@@ -13,6 +13,7 @@ room = "2.8.5"
 ksp = "2.3.13"
 coil = "3.6.3"
 coroutinesGuava = "1.11.0"
+palette = "1.0.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -36,6 +37,8 @@ androidx-media3-session   = { module = "androidx.media3:media3-session",   versi
 androidx-room-runtime     = { module = "androidx.room:room-runtime",       version.ref = "room" }
 androidx-room-ktx         = { module = "androidx.room:room-ktx",           version.ref = "room" }
 androidx-room-compiler    = { module = "androidx.room:room-compiler",      version.ref = "room" }
+androidx-palette = { module = "androidx.palette:palette", version.ref = "palette" }
+androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 coil-compose              = { module = "io.coil-kt.coil3:coil-compose",    version.ref = "coil" }
 kotlinx-coroutines-guava  = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-guava", version.ref = "coroutinesGuava" }
 

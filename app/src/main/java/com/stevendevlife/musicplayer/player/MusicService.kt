@@ -3,11 +3,13 @@ package com.stevendevlife.musicplayer.player
 import android.app.PendingIntent
 import android.content.Intent
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -66,6 +68,7 @@ class MusicService : MediaLibraryService() {
         }
     }
 
+    @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
 
@@ -93,6 +96,7 @@ class MusicService : MediaLibraryService() {
             this, player, object : MediaLibrarySession.Callback {}
         )
             .setSessionActivity(openAppIntent)
+            .setBitmapLoader(ArtworkBitmapLoader(this))      // <-- nouveau
             .build()
 
         restoreQueue()
@@ -157,7 +161,7 @@ class MusicService : MediaLibraryService() {
                 saved.index,
                 saved.positionMs
             )
-            player.prepare()       // charge le morceau mais ne lance pas la lecture
+            player.prepare()       // charge le morceau, mais ne lance pas la lecture
         }
     }
 
