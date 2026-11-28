@@ -21,7 +21,10 @@ data class PlayerUiState(
     val isPlaying: Boolean = false,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
+    val queueSize: Int = 0,
+    val queueIndex: Int = 0,
     val repeatMode: Int = Player.REPEAT_MODE_OFF
+
 )
 
 class PlayerConnection(private val context: Context) {
@@ -65,8 +68,12 @@ class PlayerConnection(private val context: Context) {
         controllerFuture = null
     }
 
-    fun playQueue(items: List<MediaItem>, startIndex: Int) {
+    /** Lance la lecture de la file [songIds] à partir de [startIndex]. Le service retrouve les morceaux. */
+    fun playQueue(songIds: List<Long>, startIndex: Int) {
         val c = controller ?: return
+        val items = songIds.map { id ->
+            MediaItem.Builder().setMediaId(id.toString()).build()
+        }
         c.setMediaItems(items, startIndex, C.TIME_UNSET)
         c.prepare()
         c.play()
@@ -113,6 +120,8 @@ class PlayerConnection(private val context: Context) {
             isPlaying = player.isPlaying,
             durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L,
             shuffleEnabled = player.shuffleModeEnabled,
+            queueSize = player.mediaItemCount,
+            queueIndex = player.currentMediaItemIndex,
             repeatMode = player.repeatMode
         )
     }

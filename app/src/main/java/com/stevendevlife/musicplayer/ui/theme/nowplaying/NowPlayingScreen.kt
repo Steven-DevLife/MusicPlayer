@@ -59,6 +59,7 @@ import com.stevendevlife.musicplayer.ui.theme.components.rememberAccentColor
 import com.stevendevlife.musicplayer.ui.theme.components.rememberArtwork
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import androidx.compose.foundation.layout.width
 
 @Composable
 fun NowPlayingScreen(
@@ -96,10 +97,22 @@ fun NowPlayingScreen(
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 IconButton(onClick = onClose) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour")
                 }
+                Spacer(Modifier.weight(1f))
+                if (state.queueSize > 0) {
+                    Text(
+                        text = "${state.queueIndex + 1} / ${state.queueSize}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.width(16.dp))
             }
 
             Spacer(Modifier.weight(1f))

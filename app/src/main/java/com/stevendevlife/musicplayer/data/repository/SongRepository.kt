@@ -23,4 +23,16 @@ class SongRepository(
         val stale = dao.getAllIds().filterNot { it in foundIds }
         stale.chunked(500).forEach { dao.deleteByIds(it) }   // évite la limite de variables SQLite
     }
+
+    /**
+     * Retrouve des morceaux à partir de leurs identifiants.
+     * Par paquets de 500 : SQLite limite le nombre de valeurs dans un « IN (...) ».
+     */
+    suspend fun getByIds(ids: Collection<Long>): Map<Long, SongEntity> =
+        withContext(Dispatchers.IO) {
+            ids.distinct()
+                .chunked(500)
+                .flatMap { dao.getByIds(it) }
+                .associateBy { it.id }
+        }
 }

@@ -13,7 +13,6 @@ import com.stevendevlife.musicplayer.data.local.SongEntity
 import com.stevendevlife.musicplayer.data.repository.PlaylistRepository
 import com.stevendevlife.musicplayer.data.repository.SongRepository
 import com.stevendevlife.musicplayer.player.PlayerConnection
-import com.stevendevlife.musicplayer.player.toMediaItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -52,16 +51,10 @@ class LibraryViewModel(
     fun observePlaylistSongs(playlistId: Long): Flow<List<SongEntity>> =
         playlistRepository.observePlaylistSongs(playlistId)
 
-    /**
-     * Lance la lecture de [list] à partir de [index] (liste complète, favoris ou playlist).
-     * Fenêtre de 500 titres max autour du morceau cliqué : limite temporaire, corrigée plus tard.
-     */
+    /** Lance la lecture de [list] à partir de [index] : toute la liste devient la file d'attente. */
     fun playFrom(list: List<SongEntity>, index: Int) {
         if (index !in list.indices) return
-        val start = maxOf(0, index - 100)
-        val end = minOf(list.size, start + 500)
-        val window = list.subList(start, end).map { it.toMediaItem() }
-        player.playQueue(window, index - start)
+        player.playQueue(list.map { it.id }, index)
     }
 
     fun togglePlayPause() = player.togglePlayPause()

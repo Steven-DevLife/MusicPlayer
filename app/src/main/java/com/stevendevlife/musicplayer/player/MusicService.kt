@@ -25,6 +25,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
+import android.content.ContentUris
+import android.provider.MediaStore
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.guava.future
+import kotlin.time.Duration.Companion.milliseconds
 
 class MusicService : MediaLibraryService() {
 
@@ -33,9 +38,11 @@ class MusicService : MediaLibraryService() {
 
     private val queueStore by lazy { (application as MusicApp).queueStore }
 
+    private val songRepository by lazy { (application as MusicApp).songRepository }
+
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    // Un seul thread pour les écritures de file : elles s'exécutent dans l'ordre où elles arrivent
+    // Un seul thread pour les écritures de file : elles s'exécutent dans l'ordre avec lequel elles arrivent
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val ioScope = CoroutineScope(SupervisorJob() + ioExecutor.asCoroutineDispatcher())
 
@@ -58,7 +65,7 @@ class MusicService : MediaLibraryService() {
                 // Sauvegarde périodique pour ne pas perdre la position si l'app est tuée
                 progressJob = mainScope.launch {
                     while (true) {
-                        delay(10_000)
+                        delay(10_000.milliseconds)
                         saveProgress()
                     }
                 }
@@ -92,11 +99,9 @@ class MusicService : MediaLibraryService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        mediaSession = MediaLibrarySession.Builder(
-            this, player, object : MediaLibrarySession.Callback {}
-        )
+        mediaSession = MediaLibrarySession.Builder(this, player, LibraryCallback())
             .setSessionActivity(openAppIntent)
-            .setBitmapLoader(ArtworkBitmapLoader(this))      // <-- nouveau
+            .setBitmapLoader(ArtworkBitmapLoader(this))
             .build()
 
         restoreQueue()
@@ -162,6 +167,37 @@ class MusicService : MediaLibraryService() {
                 saved.positionMs
             )
             player.prepare()       // charge le morceau, mais ne lance pas la lecture
+        }
+    }
+
+    /**
+     * Les contrôleurs (notre écran, Bluetooth, Assistant...) n'envoient que des identifiants.
+     * C'est ici qu'on les transforme en vrais morceaux jouables.
+     */
+    private inner class LibraryCallback : MediaLibrarySession.Callback {
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>
+        ): ListenableFuture<MutableList<MediaItem>> = mainScope.future {
+
+            // Une seule passe sur Room pour toute la file (par paquets de 500)
+            val songs = songRepository.getByIds(mediaItems.mapNotNull { it.mediaId.toLongOrNull() })
+
+            // Le résultat doit garder le même ordre et la même taille que la demande
+            mediaItems.map { item ->
+                val id = item.mediaId.toLongOrNull()
+                val resolved = id?.let { songs[it] }?.toMediaItem()
+                when {
+                    resolved != null -> resolved
+                    item.localConfiguration != null -> item          // déjà jouable tel quel
+                    id != null -> item.buildUpon()                   // absent de Room : on tente le fichier
+                        .setUri(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id))
+                        .build()
+                    else -> item
+                }
+            }.toMutableList()
         }
     }
 
