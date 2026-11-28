@@ -4,11 +4,17 @@ import android.content.ContentUris
 import android.content.Context
 import android.provider.MediaStore
 import com.stevendevlife.musicplayer.data.local.SongEntity
+import android.os.Build
 
 class MediaStoreScanner(private val context: Context) {
 
     fun scan(): List<SongEntity> {
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+
+        // Dossier : colonne différente selon la version d'Android
+        val folderColumn =
+            if (Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.RELATIVE_PATH
+            else MediaStore.Audio.Media.DATA
 
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -21,7 +27,8 @@ class MediaStoreScanner(private val context: Context) {
             MediaStore.Audio.Media.YEAR,
             MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.MIME_TYPE,
-            MediaStore.Audio.Media.SIZE
+            MediaStore.Audio.Media.SIZE,
+            folderColumn                                   // <-- nouveau
         )
 
         // Seulement de la musique, et pas les sonneries ou notifications (< 30 s)
@@ -44,6 +51,7 @@ class MediaStoreScanner(private val context: Context) {
                 val dateCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
                 val mimeCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
                 val sizeCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+                val folderCol = c.getColumnIndexOrThrow(folderColumn)       // <-- nouveau
 
                 while (c.moveToNext()) {
                     val id = c.getLong(idCol)
@@ -59,11 +67,22 @@ class MediaStoreScanner(private val context: Context) {
                         year = c.getInt(yearCol),
                         dateAdded = c.getLong(dateCol),
                         mimeType = c.getString(mimeCol),
-                        sizeBytes = c.getLong(sizeCol)
+                        sizeBytes = c.getLong(sizeCol),
+                        folder = folderFrom(c.getString(folderCol))      // <-- nouveau
                     )
                 }
             }
         return songs
+    }
+
+    // "Music/Rock/" (Android 10+) ou "/storage/emulated/0/Music/Rock/titre.mp3" (Android 8-9)  ->  "Music/Rock"
+    private fun folderFrom(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        return if (Build.VERSION.SDK_INT >= 29) {
+            raw.trim('/')
+        } else {
+            raw.substringBeforeLast('/').removePrefix("/storage/emulated/0/").trim('/')
+        }
     }
 
     // MediaStore renvoie "<unknown>" quand le tag est absent

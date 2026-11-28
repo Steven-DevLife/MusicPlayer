@@ -17,5 +17,6 @@ data class SongEntity(
     val year: Int,
     val dateAdded: Long,               // secondes (epoch)
     val mimeType: String?,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val folder: String = ""            // Ex. "Music/Rock" (chemin relatif du dossier)
 )

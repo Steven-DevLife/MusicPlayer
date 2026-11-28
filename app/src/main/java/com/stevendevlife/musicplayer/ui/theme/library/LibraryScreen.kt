@@ -35,6 +35,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.stevendevlife.musicplayer.data.local.SongEntity
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.platform.LocalFocusManager
 
 private val audioPermission =
     if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
@@ -54,6 +56,8 @@ fun LibraryScreen(
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+    val searchResult by viewModel.searchResult.collectAsStateWithLifecycle()
+    val focusManager = LocalFocusManager.current
 
     // --- Permissions (inchangé) ---
     var hasPermission by remember {
@@ -99,7 +103,12 @@ fun LibraryScreen(
     // Retour : referme la playlist ouverte (l'écran de lecture à sa propre gestion, prioritaire)
     BackHandler(enabled = openedPlaylist != null) { openedPlaylistId = null }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    BackHandler(enabled = openedPlaylist == null && viewModel.searchQuery.isNotEmpty()) {
+        focusManager.clearFocus()
+        viewModel.onSearchQueryChange("")
+    }
+
+    Column(modifier = modifier.fillMaxSize().imePadding()) {
 
         Column(modifier = Modifier.weight(1f)) {
             if (!hasPermission) {
@@ -129,51 +138,88 @@ fun LibraryScreen(
                         },
                         modifier = Modifier.weight(1f)
                     )
-                } else {
-//                    à corriger plus tard
-                    TabRow(selectedTabIndex = tab) {
-                        tabTitles.forEachIndexed { index, title ->
-                            Tab(
-                                selected = tab == index,
-                                onClick = { tab = index },
-                                text = { Text(title) }
+                }
+                else {
+                    SearchField(
+                        value = viewModel.searchQuery,
+                        onValueChange = viewModel::onSearchQueryChange
+                    )
+
+                    if (viewModel.searchQuery.isNotBlank()) {
+
+                        // --- Résultats de recherche ---
+                        val ready = searchResult.query == viewModel.searchQuery
+                        if (ready && searchResult.songs.isNotEmpty()) {
+                            Text(
+                                text = "${searchResult.songs.size} résultat(s)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                             )
                         }
-                    }
-
-                    when (tab) {
-                        0 -> SongList(
-                            songs = songs,
+                        SongList(
+                            songs = searchResult.songs,
                             currentMediaId = playerState.mediaId,
                             favoriteIds = favoriteIds,
-                            emptyMessage = if (viewModel.isScanning) "Analyse en cours…"
-                            else "Aucune musique trouvée sur cet appareil",
-                            onPlay = { viewModel.playFrom(songs, it) },
-                            onToggleFavorite = viewModel::toggleFavorite,
-                            onAddToPlaylist = { songToAdd = it },
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        1 -> SongList(
-                            songs = favoriteSongs,
-                            currentMediaId = playerState.mediaId,
-                            favoriteIds = favoriteIds,
-                            emptyMessage = "Aucun favori. Touche le cœur d'un morceau pour l'ajouter ici.",
-                            onPlay = { viewModel.playFrom(favoriteSongs, it) },
-                            onToggleFavorite = viewModel::toggleFavorite,
-                            onAddToPlaylist = { songToAdd = it },
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        else -> PlaylistsTab(
-                            playlists = playlists,
-                            onOpen = { openedPlaylistId = it.id },
-                            onCreate = {
-                                songForNewPlaylist = null
-                                showNewPlaylistDialog = true
+                            showFolder = true,
+                            emptyMessage = if (ready) "Aucun résultat pour « ${viewModel.searchQuery.trim()} »"
+                            else "Recherche…",
+                            onPlay = {
+                                focusManager.clearFocus()
+                                viewModel.playFrom(searchResult.songs, it)
                             },
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onAddToPlaylist = { songToAdd = it },
                             modifier = Modifier.weight(1f)
                         )
+
+                    } else {
+
+                        // --- Onglets habituels (inchangés) ---
+                        TabRow(selectedTabIndex = tab) {
+                            tabTitles.forEachIndexed { index, title ->
+                                Tab(
+                                    selected = tab == index,
+                                    onClick = { tab = index },
+                                    text = { Text(title) }
+                                )
+                            }
+                        }
+
+                        when (tab) {
+                            0 -> SongList(
+                                songs = songs,
+                                currentMediaId = playerState.mediaId,
+                                favoriteIds = favoriteIds,
+                                emptyMessage = if (viewModel.isScanning) "Analyse en cours…"
+                                else "Aucune musique trouvée sur cet appareil",
+                                onPlay = { viewModel.playFrom(songs, it) },
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onAddToPlaylist = { songToAdd = it },
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            1 -> SongList(
+                                songs = favoriteSongs,
+                                currentMediaId = playerState.mediaId,
+                                favoriteIds = favoriteIds,
+                                emptyMessage = "Aucun favori. Touche le cœur d'un morceau pour l'ajouter ici.",
+                                onPlay = { viewModel.playFrom(favoriteSongs, it) },
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onAddToPlaylist = { songToAdd = it },
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            else -> PlaylistsTab(
+                                playlists = playlists,
+                                onOpen = { openedPlaylistId = it.id },
+                                onCreate = {
+                                    songForNewPlaylist = null
+                                    showNewPlaylistDialog = true
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }

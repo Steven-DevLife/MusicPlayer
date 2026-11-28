@@ -11,7 +11,7 @@ import androidx.room.RoomDatabase
         PlaylistSongEntity::class,
         QueueItemEntity::class
     ],
-    version = 1,
+    version = 2,                       // <-- était 1
     exportSchema = false
 )
 abstract class MusicDatabase : RoomDatabase() {

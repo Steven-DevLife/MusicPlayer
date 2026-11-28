@@ -46,7 +46,8 @@ fun SongList(
     onToggleFavorite: (songId: Long) -> Unit,
     onAddToPlaylist: (SongEntity) -> Unit,
     modifier: Modifier = Modifier,
-    onRemoveFromPlaylist: ((SongEntity) -> Unit)? = null
+    onRemoveFromPlaylist: ((SongEntity) -> Unit)? = null,
+    showFolder: Boolean = false
 ) {
     if (songs.isEmpty()) {
         Box(
@@ -66,6 +67,7 @@ fun SongList(
                 song = song,
                 isCurrent = song.id.toString() == currentMediaId,
                 isFavorite = song.id in favoriteIds,
+                showFolder = showFolder,                         // <-- nouveau
                 onClick = { onPlay(index) },
                 onToggleFavorite = { onToggleFavorite(song.id) },
                 onAddToPlaylist = { onAddToPlaylist(song) },
@@ -80,6 +82,7 @@ private fun SongRow(
     song: SongEntity,
     isCurrent: Boolean,
     isFavorite: Boolean,
+    showFolder: Boolean,                                         // <-- nouveau
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
@@ -123,6 +126,15 @@ private fun SongRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (showFolder && song.folder.isNotBlank()) {
+                    Text(
+                        text = song.folder,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
 

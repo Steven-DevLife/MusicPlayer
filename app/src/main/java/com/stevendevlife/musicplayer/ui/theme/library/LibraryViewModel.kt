@@ -17,7 +17,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.snapshotFlow
+import com.stevendevlife.musicplayer.data.search.SearchIndex
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlin.time.Duration.Companion.milliseconds
 
+/** Résultats d'une recherche, avec le texte pour lequel ils ont été calculés. */
+data class SearchResult(val query: String, val songs: List<SongEntity>)
 class LibraryViewModel(
     private val repository: SongRepository,
     private val playlistRepository: PlaylistRepository,
@@ -31,6 +42,28 @@ class LibraryViewModel(
     val favoriteSongs = playlistRepository.favoriteSongs.asState(emptyList())
     val favoriteIds = playlistRepository.favoriteIds.asState(emptySet())
     val playlists = playlistRepository.playlists.asState(emptyList())
+    // --- Recherche ---
+
+    var searchQuery by mutableStateOf("")
+        private set
+
+    fun onSearchQueryChange(query: String) {
+        searchQuery = query
+    }
+
+    // L'index est reconstruit (en arrière-plan) à chaque mise à jour de la bibliothèque
+    private val searchIndex = repository.songs
+        .map { SearchIndex.build(it) }
+        .flowOn(Dispatchers.Default)
+
+    // La recherche attend 120 ms après la dernière frappe pour ne pas se relancer à chaque lettre
+    @OptIn(FlowPreview::class)
+    val searchResult = combine(
+        searchIndex,
+        snapshotFlow { searchQuery }.debounce(120.milliseconds)
+    ) { index, query -> SearchResult(query, index.search(query)) }
+        .flowOn(Dispatchers.Default)
+        .asState(SearchResult("", emptyList()))
     val playerState = player.state
 
     var isScanning by mutableStateOf(false)
