@@ -1,12 +1,6 @@
 package com.stevendevlife.musicplayer.ui.theme.app
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,13 +8,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-//import androidx.compose.foundation.layout.getBottom
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -45,7 +37,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -69,10 +60,10 @@ import com.stevendevlife.musicplayer.ui.theme.playlists.PlaylistDetailScreen
 import com.stevendevlife.musicplayer.ui.theme.playlists.PlaylistsScreen
 import com.stevendevlife.musicplayer.data.local.SongEntity
 import com.stevendevlife.musicplayer.ui.theme.search.SearchScreen
+import com.stevendevlife.musicplayer.data.AppPreferences
+import com.stevendevlife.musicplayer.ui.theme.onboarding.OnboardingFlow
+import com.stevendevlife.musicplayer.ui.theme.onboarding.rememberPermissions
 
-private val audioPermission =
-    if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
-    else Manifest.permission.READ_EXTERNAL_STORAGE
 
 /** Largeur maximale du contenu : au-delà, les listes seraient trop étirées sur tablette. */
 private val MaxContentWidth = 840.dp
@@ -86,37 +77,36 @@ fun MusicPlayerApp() {
     val playlists by libraryVm.playlists.collectAsStateWithLifecycle()
     val layout = rememberLayoutInfo()
 
-    // --- Permissions (écran de premier lancement : jalon 9) ---
-    var hasPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, audioPermission) ==
-                    PackageManager.PERMISSION_GRANTED
-        )
-    }
-    val audioLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted -> hasPermission = granted }
-    val notificationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { /* rien à faire */ }
+    // --- Permissions et parcours de premier lancement ---
+    val permissions = rememberPermissions()
+    val prefs = remember { AppPreferences(context) }
 
-    LaunchedEffect(Unit) {
-        if (!hasPermission) audioLauncher.launch(audioPermission)
+    // Les utilisateurs qui ont déjà donné l'accès (versions précédentes) sautent le parcours
+    var onboardingDone by remember { mutableStateOf(prefs.onboardingDone || permissions.hasAudio) }
+
+    // Scan dès que l'accès est accordé
+    LaunchedEffect(permissions.hasAudio) {
+        if (permissions.hasAudio) libraryVm.refresh()
     }
-    LaunchedEffect(hasPermission) {
-        if (hasPermission) {
-            libraryVm.refresh()
-            if (Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+
+    // Notification : une seule demande, hors parcours (le parcours la fait lui-même)
+    LaunchedEffect(permissions.hasAudio, onboardingDone) {
+        if (permissions.hasAudio && onboardingDone && !prefs.notificationsAsked) {
+            prefs.notificationsAsked = true
+            permissions.requestNotificationsIfNeeded { }
         }
     }
 
-    if (!hasPermission) {
-        PermissionScreen(onRequest = { audioLauncher.launch(audioPermission) })
+    if (!onboardingDone) {
+        OnboardingFlow(
+            permissions = permissions,
+            viewModel = libraryVm,
+            onNotificationsAsked = { prefs.notificationsAsked = true },
+            onFinished = {
+                prefs.onboardingDone = true
+                onboardingDone = true
+            }
+        )
         return
     }
 
@@ -205,6 +195,12 @@ fun MusicPlayerApp() {
                             composable(Destination.Library.route) {
                                 LibraryScreen(
                                     viewModel = libraryVm,
+                                    hasPermission = permissions.hasAudio,
+                                    permissionDenied = permissions.audioDenied,
+                                    onRequestPermission = {
+                                        if (permissions.audioDenied) permissions.openAppSettings()
+                                        else permissions.requestAudio()
+                                    },
                                     onAddToPlaylist = { songToAdd = it }
                                 )
                             }
@@ -367,27 +363,3 @@ private fun AppNavigationRail(selected: Destination?, onSelect: (Destination) ->
     }
 }
 
-// ---------------------------------------------------------------------------
-// Écran de permission provisoire (remplacé par le parcours de premier lancement au jalon 9)
-// ---------------------------------------------------------------------------
-
-@Composable
-private fun PermissionScreen(onRequest: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .safeDrawingPadding()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "L'application a besoin d'accéder à tes fichiers audio pour afficher ta musique.",
-            style = MaterialTheme.typography.bodyLarge
-        )
-        Button(onClick = onRequest, modifier = Modifier.padding(top = 16.dp)) {
-            Text("Autoriser l'accès")
-        }
-    }
-}
