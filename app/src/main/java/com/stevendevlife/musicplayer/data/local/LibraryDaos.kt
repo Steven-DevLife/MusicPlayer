@@ -109,3 +109,34 @@ abstract class QueueDao {
         insertAll(songIds.mapIndexed { index, id -> QueueItemEntity(index, id) })
     }
 }
+
+@Dao
+interface HistoryDao {
+
+    @Insert
+    suspend fun insert(entry: PlayHistoryEntity)
+
+    /** Chaque morceau une seule fois, du plus récemment écouté au plus ancien. */
+    @Query(
+        """
+        SELECT songs.* FROM songs
+        JOIN play_history h ON songs.id = h.songId
+        GROUP BY songs.id
+        ORDER BY MAX(h.playedAt) DESC
+        LIMIT :limit
+        """
+    )
+    fun observeRecentlyPlayed(limit: Int): Flow<List<SongEntity>>
+
+    /** Les plus écoutés (à égalité : le plus récent d'abord). */
+    @Query(
+        """
+        SELECT songs.* FROM songs
+        JOIN play_history h ON songs.id = h.songId
+        GROUP BY songs.id
+        ORDER BY COUNT(*) DESC, MAX(h.playedAt) DESC
+        LIMIT :limit
+        """
+    )
+    fun observeMostPlayed(limit: Int): Flow<List<SongEntity>>
+}

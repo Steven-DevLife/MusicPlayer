@@ -79,3 +79,22 @@ data class PlaylistWithCount(
     val name: String,
     val songCount: Int
 )
+
+
+@Entity(
+    tableName = "play_history",
+    foreignKeys = [
+        ForeignKey(
+            entity = SongEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("songId"), Index("playedAt")]
+)
+data class PlayHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val songId: Long,
+    val playedAt: Long                 // millisecondes (epoch)
+)

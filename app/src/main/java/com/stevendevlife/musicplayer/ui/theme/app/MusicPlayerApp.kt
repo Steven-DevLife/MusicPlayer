@@ -190,7 +190,9 @@ fun MusicPlayerApp() {
                                 .widthIn(max = MaxContentWidth)
                                 .fillMaxWidth()
                         ) {
-                            composable(Destination.Home.route) { HomeScreen() }
+                            composable(Destination.Home.route) {
+                                HomeScreen(onOpenFavorites = { navController.navigate(ROUTE_FAVORITES) })
+                            }
 
                             composable(Destination.Library.route) {
                                 LibraryScreen(

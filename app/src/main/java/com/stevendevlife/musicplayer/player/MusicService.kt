@@ -38,6 +38,8 @@ class MusicService : MediaLibraryService() {
 
     private val queueStore by lazy { (application as MusicApp).queueStore }
 
+    private val historyRepository by lazy { (application as MusicApp).historyRepository }
+
     private val songRepository by lazy { (application as MusicApp).songRepository }
 
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -47,6 +49,8 @@ class MusicService : MediaLibraryService() {
     private val ioScope = CoroutineScope(SupervisorJob() + ioExecutor.asCoroutineDispatcher())
 
     private var progressJob: Job? = null
+    private var historyJob: Job? = null
+    private var recordedFor: String? = null      // morceau dont l'écoute en cours est déjà comptée
 
     private val persistListener = object : Player.Listener {
 
@@ -57,6 +61,8 @@ class MusicService : MediaLibraryService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             saveProgress()
+            recordedFor = null                 // ← nouveau : nouveau morceau, nouvelle écoute
+            scheduleHistoryRecord()            // ← nouveau
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -72,6 +78,7 @@ class MusicService : MediaLibraryService() {
             } else {
                 saveProgress()
             }
+            scheduleHistoryRecord()            // <-- nouveau
         }
     }
 
@@ -149,6 +156,29 @@ class MusicService : MediaLibraryService() {
         queueStore.saveProgress(player.currentMediaItemIndex, player.currentPosition)
     }
 
+    /**
+     * Compte une écoute quand le morceau a joué [HISTORY_AFTER_MS] sans interruption.
+     * Une pause annule le décompte, la reprise le relance.
+     */
+    private fun scheduleHistoryRecord() {
+        historyJob?.cancel()
+        val mediaId = player.currentMediaItem?.mediaId
+        if (mediaId == null || mediaId == recordedFor || !player.isPlaying) return
+
+        historyJob = mainScope.launch {
+            delay(HISTORY_AFTER_MS)
+            recordedFor = mediaId
+            val songId = mediaId.toLongOrNull() ?: return@launch
+            launch(Dispatchers.IO) {
+                try {
+                    historyRepository.record(songId)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Impossible d'enregistrer l'écoute", e)
+                }
+            }
+        }
+    }
+
     /** Recharge la dernière file, en pause, prête à reprendre. */
     private fun restoreQueue() {
         mainScope.launch {
@@ -203,5 +233,6 @@ class MusicService : MediaLibraryService() {
 
     private companion object {
         const val TAG = "MusicService"
+        const val HISTORY_AFTER_MS = 10_000L          // <-- nouveau
     }
 }
