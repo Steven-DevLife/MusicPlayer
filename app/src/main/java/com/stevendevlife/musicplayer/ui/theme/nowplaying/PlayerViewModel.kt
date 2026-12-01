@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.stevendevlife.musicplayer.MusicApp
 import com.stevendevlife.musicplayer.data.repository.PlaylistRepository
 import com.stevendevlife.musicplayer.player.PlayerConnection
+import com.stevendevlife.musicplayer.player.QueueEntry
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -18,6 +19,7 @@ class PlayerViewModel(
 ) : ViewModel() {
 
     val state = player.state
+    val queueVersion = player.queueVersion
 
     val favoriteIds = playlistRepository.favoriteIds.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet()
@@ -34,6 +36,12 @@ class PlayerViewModel(
     fun toggleFavorite(songId: Long) {
         viewModelScope.launch { playlistRepository.toggleFavorite(songId) }
     }
+
+    // --- File d'attente ---
+    fun readQueue(): List<QueueEntry> = player.readQueue()
+    fun moveQueueItem(from: Int, to: Int) = player.moveQueueItem(from, to)
+    fun removeQueueItem(index: Int) = player.removeQueueItem(index)
+    fun playQueueItem(index: Int) = player.playQueueItem(index)
 
     companion object {
         val Factory = viewModelFactory {

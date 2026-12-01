@@ -310,6 +310,17 @@ fun MusicPlayerApp() {
             ) {
                 NowPlayingScreen(
                     onClose = { showNowPlaying = false },
+                    onAddToPlaylist = { id ->
+                        libraryVm.songs.value.firstOrNull { it.id == id }?.let { songToAdd = it }
+                    },
+                    onOpenAlbum = { albumId ->
+                        showNowPlaying = false
+                        navController.navigate(albumRoute(albumId))
+                    },
+                    onOpenArtist = { name ->
+                        showNowPlaying = false
+                        navController.navigate(artistRoute(name))
+                    },
                     modifier = Modifier.safeDrawingPadding()
                 )
             }

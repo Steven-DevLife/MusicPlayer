@@ -27,6 +27,14 @@ data class PlayerUiState(
 
 )
 
+/** Un morceau de la file d'attente, tel que l'affiche le panneau. */
+data class QueueEntry(
+    val mediaId: String,
+    val title: String,
+    val artist: String,
+    val albumId: Long
+)
+
 class PlayerConnection(private val context: Context) {
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -35,9 +43,14 @@ class PlayerConnection(private val context: Context) {
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
+    // Incrémenté à chaque changement de la file : le panneau se recharge quand il bouge
+    private val _queueVersion = MutableStateFlow(0)
+    val queueVersion: StateFlow<Int> = _queueVersion.asStateFlow()
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             publish(player)
+            if (events.contains(Player.EVENT_TIMELINE_CHANGED)) _queueVersion.value++
         }
     }
 
@@ -57,6 +70,7 @@ class PlayerConnection(private val context: Context) {
             controller = c
             c.addListener(listener)
             publish(c)
+            _queueVersion.value++          // <-- nouveau
         }, ContextCompat.getMainExecutor(context))
     }
 
@@ -124,5 +138,29 @@ class PlayerConnection(private val context: Context) {
             queueIndex = player.currentMediaItemIndex,
             repeatMode = player.repeatMode
         )
+    }
+
+    /** Lit la file actuelle (à appeler sur le thread principal). */
+    fun readQueue(): List<QueueEntry> {
+        val c = controller ?: return emptyList()
+        return List(c.mediaItemCount) { index ->
+            val item = c.getMediaItemAt(index)
+            QueueEntry(
+                mediaId = item.mediaId,
+                title = item.mediaMetadata.title?.toString().orEmpty(),
+                artist = item.mediaMetadata.artist?.toString().orEmpty(),
+                albumId = item.mediaMetadata.extras?.getLong(EXTRA_ALBUM_ID) ?: 0L
+            )
+        }
+    }
+
+    fun moveQueueItem(from: Int, to: Int) { controller?.moveMediaItem(from, to) }
+
+    fun removeQueueItem(index: Int) { controller?.removeMediaItem(index) }
+
+    fun playQueueItem(index: Int) {
+        val c = controller ?: return
+        c.seekToDefaultPosition(index)
+        c.play()
     }
 }
