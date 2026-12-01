@@ -63,6 +63,9 @@ import com.stevendevlife.musicplayer.ui.theme.search.SearchScreen
 import com.stevendevlife.musicplayer.data.AppPreferences
 import com.stevendevlife.musicplayer.ui.theme.onboarding.OnboardingFlow
 import com.stevendevlife.musicplayer.ui.theme.onboarding.rememberPermissions
+import com.stevendevlife.musicplayer.ui.theme.library.AlbumDetailScreen
+import com.stevendevlife.musicplayer.ui.theme.library.ArtistDetailScreen
+import com.stevendevlife.musicplayer.ui.theme.library.FolderDetailScreen
 
 
 /** Largeur maximale du contenu : au-delà, les listes seraient trop étirées sur tablette. */
@@ -120,7 +123,7 @@ fun MusicPlayerApp() {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val selectedTab: Destination? = when (backStackEntry?.destination?.route) {
         Destination.Home.route -> Destination.Home
-        Destination.Library.route -> Destination.Library
+        Destination.Library.route, ROUTE_ALBUM, ROUTE_ARTIST, ROUTE_FOLDER -> Destination.Library
         Destination.Playlists.route, ROUTE_PLAYLIST, ROUTE_FAVORITES -> Destination.Playlists
         Destination.Search.route -> Destination.Search
         else -> null
@@ -203,6 +206,46 @@ fun MusicPlayerApp() {
                                         if (permissions.audioDenied) permissions.openAppSettings()
                                         else permissions.requestAudio()
                                     },
+                                    onAddToPlaylist = { songToAdd = it },
+                                    onOpenAlbum = { navController.navigate(albumRoute(it.id)) },
+                                    onOpenArtist = { navController.navigate(artistRoute(it.name)) },
+                                    onOpenFolder = { navController.navigate(folderRoute(it.path)) }
+                                )
+                            }
+
+                            composable(
+                                route = ROUTE_ALBUM,
+                                arguments = listOf(navArgument("id") { type = NavType.LongType })
+                            ) { entry ->
+                                AlbumDetailScreen(
+                                    viewModel = libraryVm,
+                                    albumId = entry.arguments?.getLong("id") ?: 0L,
+                                    onBack = { navController.popBackStack() },
+                                    onAddToPlaylist = { songToAdd = it }
+                                )
+                            }
+
+                            composable(
+                                route = ROUTE_ARTIST,
+                                arguments = listOf(navArgument("name") { type = NavType.StringType })
+                            ) { entry ->
+                                ArtistDetailScreen(
+                                    viewModel = libraryVm,
+                                    artistName = entry.arguments?.getString("name") ?: "",
+                                    onBack = { navController.popBackStack() },
+                                    onOpenAlbum = { navController.navigate(albumRoute(it)) },
+                                    onAddToPlaylist = { songToAdd = it }
+                                )
+                            }
+
+                            composable(
+                                route = ROUTE_FOLDER,
+                                arguments = listOf(navArgument("path") { type = NavType.StringType })
+                            ) { entry ->
+                                FolderDetailScreen(
+                                    viewModel = libraryVm,
+                                    folderPath = entry.arguments?.getString("path") ?: "",
+                                    onBack = { navController.popBackStack() },
                                     onAddToPlaylist = { songToAdd = it }
                                 )
                             }

@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlin.time.Duration.Companion.milliseconds
+import com.stevendevlife.musicplayer.data.library.LibraryGroups
 
 /** Résultats d'une recherche, avec le texte pour lequel ils ont été calculés. */
 data class SearchResult(val query: String, val songs: List<SongEntity>)
@@ -42,6 +43,13 @@ class LibraryViewModel(
     val favoriteSongs = playlistRepository.favoriteSongs.asState(emptyList())
     val favoriteIds = playlistRepository.favoriteIds.asState(emptySet())
     val playlists = playlistRepository.playlists.asState(emptyList())
+    // --- Regroupements (recalculés en arrière-plan quand la bibliothèque change) ---
+    val albums = repository.songs.map { LibraryGroups.albums(it) }
+        .flowOn(Dispatchers.Default).asState(emptyList())
+    val artists = repository.songs.map { LibraryGroups.artists(it) }
+        .flowOn(Dispatchers.Default).asState(emptyList())
+    val folders = repository.songs.map { LibraryGroups.folders(it) }
+        .flowOn(Dispatchers.Default).asState(emptyList())
     // --- Recherche ---
 
     var searchQuery by mutableStateOf("")

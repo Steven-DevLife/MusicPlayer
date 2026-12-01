@@ -7,7 +7,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.ui.graphics.vector.ImageVector
 
-/** Les 4 onglets de la barre de navigation. */
+/** Les QUATRE onglets de la barre de navigation. */
 enum class Destination(val route: String, val label: String, val icon: ImageVector) {
     Home("home", "Accueil", Icons.Rounded.Home),
     Library("library", "Bibliothèque", Icons.Rounded.LibraryMusic),
@@ -18,4 +18,11 @@ enum class Destination(val route: String, val label: String, val icon: ImageVect
 // Pages de détail (ouvertes par-dessus un onglet)
 const val ROUTE_FAVORITES = "favorites"
 const val ROUTE_PLAYLIST = "playlist/{id}"
+const val ROUTE_ALBUM = "album/{id}"
+const val ROUTE_ARTIST = "artist/{name}"
+const val ROUTE_FOLDER = "folder/{path}"
 fun playlistRoute(id: Long) = "playlist/$id"
+fun albumRoute(id: Long) = "album/$id"
+// Les noms peuvent contenir « / » ou d'autres caractères : on les encode pour la navigation
+fun artistRoute(name: String) = "artist/${android.net.Uri.encode(name)}"
+fun folderRoute(path: String) = "folder/${android.net.Uri.encode(path)}"

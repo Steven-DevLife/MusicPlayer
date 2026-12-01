@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
@@ -62,18 +63,41 @@ fun SongList(
     }
 
     LazyColumn(modifier = modifier) {
-        itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-            SongRow(
-                song = song,
-                isCurrent = song.id.toString() == currentMediaId,
-                isFavorite = song.id in favoriteIds,
-                showFolder = showFolder,                         // <-- nouveau
-                onClick = { onPlay(index) },
-                onToggleFavorite = { onToggleFavorite(song.id) },
-                onAddToPlaylist = { onAddToPlaylist(song) },
-                onRemoveFromPlaylist = onRemoveFromPlaylist?.let { remove -> { remove(song) } }
-            )
-        }
+        songItems(
+            songs = songs,
+            currentMediaId = currentMediaId,
+            favoriteIds = favoriteIds,
+            onPlay = onPlay,
+            onToggleFavorite = onToggleFavorite,
+            onAddToPlaylist = onAddToPlaylist,
+            onRemoveFromPlaylist = onRemoveFromPlaylist,
+            showFolder = showFolder
+        )
+    }
+}
+
+/** Les lignes de morceaux, utilisables dans n'importe quelle LazyColumn. */
+fun LazyListScope.songItems(
+    songs: List<SongEntity>,
+    currentMediaId: String?,
+    favoriteIds: Set<Long>,
+    onPlay: (index: Int) -> Unit,
+    onToggleFavorite: (songId: Long) -> Unit,
+    onAddToPlaylist: (SongEntity) -> Unit,
+    onRemoveFromPlaylist: ((SongEntity) -> Unit)? = null,
+    showFolder: Boolean = false
+) {
+    itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+        SongRow(
+            song = song,
+            isCurrent = song.id.toString() == currentMediaId,
+            isFavorite = song.id in favoriteIds,
+            showFolder = showFolder,
+            onClick = { onPlay(index) },
+            onToggleFavorite = { onToggleFavorite(song.id) },
+            onAddToPlaylist = { onAddToPlaylist(song) },
+            onRemoveFromPlaylist = onRemoveFromPlaylist?.let { remove -> { remove(song) } }
+        )
     }
 }
 
@@ -82,7 +106,7 @@ private fun SongRow(
     song: SongEntity,
     isCurrent: Boolean,
     isFavorite: Boolean,
-    showFolder: Boolean,                                         // <-- nouveau
+    showFolder: Boolean,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
