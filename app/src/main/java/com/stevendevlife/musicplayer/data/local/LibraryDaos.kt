@@ -140,6 +140,9 @@ interface HistoryDao {
         """
     )
     fun observeMostPlayed(limit: Int): Flow<List<SongEntity>>
+
+    @Query("DELETE FROM play_history")
+    suspend fun clear()
 }
 
 @Dao
@@ -153,4 +156,7 @@ interface LyricsDao {
 
     @Upsert
     suspend fun upsert(entity: LyricsEntity)
+
+    @Query("DELETE FROM lyrics")
+    suspend fun clearAll()
 }

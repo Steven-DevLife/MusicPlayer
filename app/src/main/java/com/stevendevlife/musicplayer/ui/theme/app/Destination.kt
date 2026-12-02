@@ -21,6 +21,7 @@ const val ROUTE_PLAYLIST = "playlist/{id}"
 const val ROUTE_ALBUM = "album/{id}"
 const val ROUTE_ARTIST = "artist/{name}"
 const val ROUTE_FOLDER = "folder/{path}"
+const val ROUTE_SETTINGS = "settings"
 fun playlistRoute(id: Long) = "playlist/$id"
 fun albumRoute(id: Long) = "album/$id"
 // Les noms peuvent contenir « / » ou d'autres caractères : on les encode pour la navigation

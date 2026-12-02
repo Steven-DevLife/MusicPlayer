@@ -43,8 +43,9 @@ class HomeViewModel(
         songRepository.songs,
         playlistRepository.favoriteSongs,
         historyRepository.mostPlayed(30),
-        historyRepository.recentlyPlayed(50)
-    ) { all, favorites, top, recent -> resolveMix(all, favorites, top, recent) }
+        historyRepository.recentlyPlayed(50),
+        prefs.mixVersion
+    ) { all, favorites, top, recent, _ -> resolveMix(all, favorites, top, recent) }
         .flowOn(Dispatchers.Default)
         .asState(emptyList())
 
@@ -69,7 +70,7 @@ class HomeViewModel(
             if (saved.isNotEmpty()) return saved
         }
 
-        val mix = DailyMix.build(all, favorites, top, recent, seed = today)
+        val mix = DailyMix.build(all, favorites, top, recent, seed = today * 31 + prefs.mixSalt)
         prefs.dailyMixDay = today
         prefs.dailyMixIds = mix.joinToString(",") { it.id.toString() }
         return mix

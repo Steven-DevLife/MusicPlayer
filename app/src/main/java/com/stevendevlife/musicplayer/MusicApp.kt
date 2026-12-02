@@ -35,7 +35,9 @@ class MusicApp : Application() {
 
     val historyRepository by lazy { HistoryRepository(database.historyDao()) }
 
-    val lyricsRepository by lazy { LyricsRepository(database.lyricsDao(), this) }
+    val lyricsRepository by lazy {
+        LyricsRepository(database.lyricsDao(), database.songDao(), appPreferences, this)
+    }
 
     val queueStore by lazy { QueueStore(database.queueDao(), this) }
 

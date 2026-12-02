@@ -14,4 +14,6 @@ class HistoryRepository(private val dao: HistoryDao) {
     suspend fun record(songId: Long) {
         dao.insert(PlayHistoryEntity(songId = songId, playedAt = System.currentTimeMillis()))
     }
+
+    suspend fun clear() = dao.clear()
 }

@@ -66,6 +66,8 @@ import com.stevendevlife.musicplayer.ui.theme.onboarding.rememberPermissions
 import com.stevendevlife.musicplayer.ui.theme.library.AlbumDetailScreen
 import com.stevendevlife.musicplayer.ui.theme.library.ArtistDetailScreen
 import com.stevendevlife.musicplayer.ui.theme.library.FolderDetailScreen
+import com.stevendevlife.musicplayer.MusicApp
+import com.stevendevlife.musicplayer.ui.theme.settings.SettingsScreen
 
 
 /** Largeur maximale du contenu : au-delà, les listes seraient trop étirées sur tablette. */
@@ -82,7 +84,7 @@ fun MusicPlayerApp() {
 
     // --- Permissions et parcours de premier lancement ---
     val permissions = rememberPermissions()
-    val prefs = remember { AppPreferences(context) }
+    val prefs = remember { (context.applicationContext as MusicApp).appPreferences }
 
     // Les utilisateurs qui ont déjà donné l'accès (versions précédentes) sautent le parcours
     var onboardingDone by remember { mutableStateOf(prefs.onboardingDone || permissions.hasAudio) }
@@ -126,6 +128,7 @@ fun MusicPlayerApp() {
         Destination.Library.route, ROUTE_ALBUM, ROUTE_ARTIST, ROUTE_FOLDER -> Destination.Library
         Destination.Playlists.route, ROUTE_PLAYLIST, ROUTE_FAVORITES -> Destination.Playlists
         Destination.Search.route -> Destination.Search
+        Destination.Home.route, ROUTE_SETTINGS -> Destination.Home
         else -> null
     }
 
@@ -194,7 +197,14 @@ fun MusicPlayerApp() {
                                 .fillMaxWidth()
                         ) {
                             composable(Destination.Home.route) {
-                                HomeScreen(onOpenFavorites = { navController.navigate(ROUTE_FAVORITES) })
+                                HomeScreen(
+                                    onOpenFavorites = { navController.navigate(ROUTE_FAVORITES) },
+                                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                                )
+                            }
+
+                            composable(ROUTE_SETTINGS) {
+                                SettingsScreen(onBack = { navController.popBackStack() })
                             }
 
                             composable(Destination.Library.route) {

@@ -21,7 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +47,7 @@ import com.stevendevlife.musicplayer.ui.theme.components.CassetteMix
 @Composable
 fun HomeScreen(
     onOpenFavorites: () -> Unit,
+    onOpenSettings: () -> Unit,                       // <-- nouveau
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
 ) {
@@ -65,12 +68,21 @@ fun HomeScreen(
     ) {
         // En-tête
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppLogo()
             Spacer(Modifier.width(10.dp))
-            Text("MusicPlayer", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = "MusicPlayer",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Rounded.Settings, contentDescription = "Réglages")
+            }
         }
 
         if (songCount == 0) {

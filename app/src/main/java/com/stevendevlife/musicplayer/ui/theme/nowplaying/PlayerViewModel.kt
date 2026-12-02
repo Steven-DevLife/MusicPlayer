@@ -1,6 +1,9 @@
 package com.stevendevlife.musicplayer.ui.theme.nowplaying
 
 import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -8,6 +11,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.stevendevlife.musicplayer.MusicApp
 import com.stevendevlife.musicplayer.data.local.LyricsEntity
+import com.stevendevlife.musicplayer.data.repository.DiscoverStatus
 import com.stevendevlife.musicplayer.data.repository.LyricsRepository
 import com.stevendevlife.musicplayer.data.repository.PlaylistRepository
 import com.stevendevlife.musicplayer.player.PlayerConnection
@@ -49,10 +53,30 @@ class PlayerViewModel(
     fun playQueueItem(index: Int) = player.playQueueItem(index)
 
     // --- Paroles ---
+
+    /** Une recherche de paroles est en cours (locale ou en ligne). */
+    var lyricsSearching by mutableStateOf(false)
+        private set
+
+    /** La dernière recherche en ligne a échoué faute de connexion. */
+    var lyricsOffline by mutableStateOf(false)
+        private set
+
     fun lyricsFlow(songId: Long): Flow<LyricsEntity?> = lyricsRepository.observe(songId)
 
-    fun loadLyrics(songId: Long, force: Boolean = false) {
-        viewModelScope.launch { lyricsRepository.discover(songId, force) }
+    /**
+     * @param online demande explicite de l'utilisateur (bouton « Chercher en ligne »)
+     */
+    fun loadLyrics(songId: Long, force: Boolean = false, online: Boolean = false) {
+        viewModelScope.launch {
+            lyricsSearching = true
+            lyricsOffline = false
+            try {
+                lyricsOffline = lyricsRepository.discover(songId, force, online) == DiscoverStatus.Offline
+            } finally {
+                lyricsSearching = false
+            }
+        }
     }
 
     fun importLyrics(songId: Long, uri: Uri) {

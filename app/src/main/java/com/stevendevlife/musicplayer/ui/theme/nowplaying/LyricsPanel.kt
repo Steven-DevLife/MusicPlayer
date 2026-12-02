@@ -64,19 +64,21 @@ fun LyricsPanel(
     val entity by remember(songId) {
         if (songId != null) viewModel.lyricsFlow(songId) else flowOf(null)
     }.collectAsStateWithLifecycle(initialValue = null)
+    val current = entity
 
-    // À l'ouverture et à chaque changement de morceau : recherche des paroles locales
+    // À l'ouverture et à chaque changement de morceau : recherche (selon les réglages)
     LaunchedEffect(songId) {
         if (songId != null) viewModel.loadLyrics(songId)
     }
 
-    val parsed = remember(entity?.text) {
-        entity?.text
+    val parsed = remember(current?.text) {
+        current?.text
             ?.takeIf { it.isNotBlank() }
             ?.let { LrcParser.parse(it) }
             ?.takeIf { it.lines.isNotEmpty() }
     }
 
+    val searching = viewModel.lyricsSearching
     var menuOpen by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
 
@@ -92,10 +94,21 @@ fun LyricsPanel(
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
     ) {
         when {
-            songId == null || entity == null ->
+            songId == null || current == null ->
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = accent)
 
+            parsed == null && searching -> SearchingMessage(
+                accent = accent,
+                modifier = Modifier.align(Alignment.Center)
+            )
+
+            parsed == null && current.source == LyricsRepository.SOURCE_INSTRUMENTAL -> InstrumentalMessage(
+                modifier = Modifier.align(Alignment.Center)
+            )
+
             parsed == null -> EmptyLyrics(
+                offline = viewModel.lyricsOffline,
+                onSearchOnline = { viewModel.loadLyrics(songId, force = true, online = true) },
                 onImport = { importLauncher.launch(arrayOf("*/*")) },
                 onPaste = { showEditor = true },
                 modifier = Modifier.align(Alignment.Center)
@@ -112,16 +125,23 @@ fun LyricsPanel(
             else -> PlainLyrics(lines = parsed.lines)
         }
 
-        if (songId != null && entity != null) {
+        if (songId != null && current != null) {
             Box(modifier = Modifier.align(Alignment.TopEnd)) {
                 IconButton(onClick = { menuOpen = true }) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = "Options des paroles")
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
-                        text = { Text("Source : " + sourceLabel(entity?.source)) },
+                        text = { Text("Source : " + sourceLabel(current.source)) },
                         onClick = {},
                         enabled = false
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Chercher en ligne") },
+                        onClick = {
+                            menuOpen = false
+                            viewModel.loadLyrics(songId, force = true, online = true)
+                        }
                     )
                     DropdownMenuItem(
                         text = { Text("Importer un fichier .lrc") },
@@ -161,7 +181,7 @@ fun LyricsPanel(
 
     if (showEditor && songId != null) {
         LyricsEditDialog(
-            initial = entity?.text.orEmpty(),
+            initial = current?.text.orEmpty(),
             onSave = { text ->
                 viewModel.saveLyrics(songId, text)
                 showEditor = false
@@ -186,7 +206,6 @@ private fun SyncedLyrics(
     val listState = rememberLazyListState()
     var position by remember { mutableLongStateOf(currentPosition()) }
 
-    // Position de lecture relue 6 à 7 fois par seconde pendant la lecture
     LaunchedEffect(isPlaying, lines) {
         position = currentPosition()
         while (isPlaying) {
@@ -199,7 +218,7 @@ private fun SyncedLyrics(
         derivedStateOf { LrcParser.activeLineIndex(lines, position) }
     }
 
-    // La ligne en cours reste au premier tiers de la zone, sauf si on est en train de faire défiler à la main
+    // La ligne en cours reste au premier tiers de la zone, sauf pendant un défilement à la main
     LaunchedEffect(activeIndex) {
         if (activeIndex >= 0 && !listState.isScrollInProgress) {
             listState.animateScrollToItem(activeIndex, -listState.layoutInfo.viewportSize.height / 3)
@@ -221,7 +240,7 @@ private fun SyncedLyrics(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { onSeek(line.timeMs) }       // un toucher saute à cette ligne
+                    .clickable { onSeek(line.timeMs) }
                     .padding(vertical = 8.dp)
             )
         }
@@ -253,11 +272,45 @@ private fun PlainLyrics(lines: List<LyricLine>) {
 }
 
 // ---------------------------------------------------------------------------
-// Aucune parole
+// États sans paroles
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun EmptyLyrics(onImport: () -> Unit, onPaste: () -> Unit, modifier: Modifier = Modifier) {
+private fun SearchingMessage(accent: Color, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        CircularProgressIndicator(color = accent)
+        Text(
+            text = "Recherche des paroles…",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp)
+        )
+    }
+}
+
+@Composable
+private fun InstrumentalMessage(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("♪", style = MaterialTheme.typography.displaySmall)
+        Text(
+            text = "Morceau instrumental",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun EmptyLyrics(
+    offline: Boolean,
+    onSearchOnline: () -> Unit,
+    onImport: () -> Unit,
+    onPaste: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier.padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -275,13 +328,16 @@ private fun EmptyLyrics(onImport: () -> Unit, onPaste: () -> Unit, modifier: Mod
             textAlign = TextAlign.Center
         )
         Text(
-            text = "Importe un fichier .lrc ou colle les paroles.",
+            text = if (offline) "Pas de connexion : la recherche en ligne est impossible."
+            else "Cherche-les en ligne, importe un fichier .lrc ou colle-les.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (offline) MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
         )
-        FilledTonalButton(onClick = onImport) { Text("Importer un .lrc") }
+        FilledTonalButton(onClick = onSearchOnline) { Text("Chercher en ligne") }
+        TextButton(onClick = onImport) { Text("Importer un .lrc") }
         TextButton(onClick = onPaste) { Text("Coller les paroles") }
     }
 }
@@ -315,7 +371,9 @@ private fun LyricsEditDialog(initial: String, onSave: (String) -> Unit, onDismis
 private fun sourceLabel(source: String?): String = when (source) {
     LyricsRepository.SOURCE_FILE -> "fichier .lrc"
     LyricsRepository.SOURCE_TAG -> "tags du fichier"
+    LyricsRepository.SOURCE_ONLINE -> "LRCLIB (en ligne)"
     LyricsRepository.SOURCE_IMPORT -> "fichier importé"
     LyricsRepository.SOURCE_MANUAL -> "saisie manuelle"
+    LyricsRepository.SOURCE_INSTRUMENTAL -> "LRCLIB (instrumental)"
     else -> "aucune"
 }
