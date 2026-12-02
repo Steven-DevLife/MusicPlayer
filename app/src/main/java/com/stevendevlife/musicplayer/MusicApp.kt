@@ -5,9 +5,11 @@ import androidx.room.Room
 import com.stevendevlife.musicplayer.data.AppPreferences
 import com.stevendevlife.musicplayer.data.local.MIGRATION_1_2
 import com.stevendevlife.musicplayer.data.local.MIGRATION_2_3
+import com.stevendevlife.musicplayer.data.local.MIGRATION_3_4
 import com.stevendevlife.musicplayer.data.local.MusicDatabase
 import com.stevendevlife.musicplayer.data.media.MediaStoreScanner
 import com.stevendevlife.musicplayer.data.repository.HistoryRepository
+import com.stevendevlife.musicplayer.data.repository.LyricsRepository
 import com.stevendevlife.musicplayer.data.repository.PlaylistRepository
 import com.stevendevlife.musicplayer.data.repository.QueueStore
 import com.stevendevlife.musicplayer.data.repository.SongRepository
@@ -17,7 +19,7 @@ class MusicApp : Application() {
 
     private val database by lazy {
         Room.databaseBuilder(this, MusicDatabase::class.java, "music.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
     }
 
@@ -32,6 +34,8 @@ class MusicApp : Application() {
     }
 
     val historyRepository by lazy { HistoryRepository(database.historyDao()) }
+
+    val lyricsRepository by lazy { LyricsRepository(database.lyricsDao(), this) }
 
     val queueStore by lazy { QueueStore(database.queueDao(), this) }
 

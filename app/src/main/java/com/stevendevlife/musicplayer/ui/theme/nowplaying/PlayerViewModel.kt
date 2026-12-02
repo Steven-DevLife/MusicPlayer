@@ -1,21 +1,26 @@
 package com.stevendevlife.musicplayer.ui.theme.nowplaying
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.stevendevlife.musicplayer.MusicApp
+import com.stevendevlife.musicplayer.data.local.LyricsEntity
+import com.stevendevlife.musicplayer.data.repository.LyricsRepository
 import com.stevendevlife.musicplayer.data.repository.PlaylistRepository
 import com.stevendevlife.musicplayer.player.PlayerConnection
 import com.stevendevlife.musicplayer.player.QueueEntry
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class PlayerViewModel(
     private val player: PlayerConnection,
-    private val playlistRepository: PlaylistRepository
+    private val playlistRepository: PlaylistRepository,
+    private val lyricsRepository: LyricsRepository
 ) : ViewModel() {
 
     val state = player.state
@@ -43,11 +48,30 @@ class PlayerViewModel(
     fun removeQueueItem(index: Int) = player.removeQueueItem(index)
     fun playQueueItem(index: Int) = player.playQueueItem(index)
 
+    // --- Paroles ---
+    fun lyricsFlow(songId: Long): Flow<LyricsEntity?> = lyricsRepository.observe(songId)
+
+    fun loadLyrics(songId: Long, force: Boolean = false) {
+        viewModelScope.launch { lyricsRepository.discover(songId, force) }
+    }
+
+    fun importLyrics(songId: Long, uri: Uri) {
+        viewModelScope.launch { lyricsRepository.importFromUri(songId, uri) }
+    }
+
+    fun saveLyrics(songId: Long, text: String) {
+        viewModelScope.launch { lyricsRepository.saveManual(songId, text) }
+    }
+
+    fun clearLyrics(songId: Long) {
+        viewModelScope.launch { lyricsRepository.clear(songId) }
+    }
+
     companion object {
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as MusicApp
-                PlayerViewModel(app.playerConnection, app.playlistRepository)
+                PlayerViewModel(app.playerConnection, app.playlistRepository, app.lyricsRepository)
             }
         }
     }

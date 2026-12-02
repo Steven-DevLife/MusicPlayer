@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -139,4 +140,17 @@ interface HistoryDao {
         """
     )
     fun observeMostPlayed(limit: Int): Flow<List<SongEntity>>
+}
+
+@Dao
+interface LyricsDao {
+
+    @Query("SELECT * FROM lyrics WHERE songId = :songId")
+    fun observe(songId: Long): Flow<LyricsEntity?>
+
+    @Query("SELECT * FROM lyrics WHERE songId = :songId")
+    suspend fun get(songId: Long): LyricsEntity?
+
+    @Upsert
+    suspend fun upsert(entity: LyricsEntity)
 }

@@ -98,3 +98,21 @@ data class PlayHistoryEntity(
     val songId: Long,
     val playedAt: Long                 // millisecondes (epoch)
 )
+
+@Entity(
+    tableName = "lyrics",
+    foreignKeys = [
+        ForeignKey(
+            entity = SongEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["songId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
+data class LyricsEntity(
+    @PrimaryKey val songId: Long,
+    val text: String,                  // paroles brutes (texte simple ou format .lrc)
+    val source: String,                // voir LyricsRepository : "lrc_file", "tag", "import", "manual", "none"
+    val updatedAt: Long
+)

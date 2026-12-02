@@ -1,5 +1,6 @@
 package com.stevendevlife.musicplayer.ui.theme.nowplaying
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -14,8 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -61,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,7 +75,6 @@ import com.stevendevlife.musicplayer.ui.theme.components.rememberAccentColor
 import com.stevendevlife.musicplayer.ui.theme.components.rememberArtwork
 import kotlinx.coroutines.delay
 import kotlin.math.abs
-import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun NowPlayingScreen(
@@ -86,6 +88,7 @@ fun NowPlayingScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(onBack = onClose)
 
@@ -114,6 +117,8 @@ fun NowPlayingScreen(
         onRepeat = viewModel::cycleRepeatMode,
         onSeek = viewModel::seekTo,
         currentPosition = viewModel::currentPosition,
+        lyricsActive = showLyrics,
+        onToggleLyrics = { showLyrics = !showLyrics },
         onOpenQueue = { showQueue = true }
     )
 
@@ -128,7 +133,7 @@ fun NowPlayingScreen(
             val landscape = screenWidth > screenHeight
 
             if (landscape) {
-                // Paysage / tablette en paysage : pochette à gauche, commandes à droite
+                // Paysage / tablette en paysage : pochette (ou paroles) à gauche, commandes à droite
                 Row(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
@@ -137,10 +142,16 @@ fun NowPlayingScreen(
                             .padding(start = 24.dp, top = 8.dp, bottom = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        ArtworkImage(
-                            bitmap = artwork,
-                            cornerRadius = 20.dp,
-                            modifier = Modifier.size(minOf(screenHeight - 16.dp, screenWidth * 0.42f, 400.dp))
+                        val side = minOf(screenHeight - 16.dp, screenWidth * 0.42f, 400.dp)
+                        CoverOrLyrics(
+                            showLyrics = showLyrics,
+                            artwork = artwork,
+                            songId = songId,
+                            isPlaying = state.isPlaying,
+                            accent = accent,
+                            viewModel = viewModel,
+                            coverModifier = Modifier.size(side),
+                            lyricsModifier = Modifier.size(side)
                         )
                     }
                     Column(
@@ -169,7 +180,6 @@ fun NowPlayingScreen(
                         onOpenArtist = onOpenArtist
                     )
                     BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                        // La pochette s'adapte à la place disponible
                         val artSize = minOf(maxWidth - 48.dp, maxHeight * 0.42f, 420.dp)
                         Column(
                             modifier = Modifier
@@ -179,10 +189,18 @@ fun NowPlayingScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            ArtworkImage(
-                                bitmap = artwork,
-                                cornerRadius = 20.dp,
-                                modifier = Modifier.size(artSize)
+                            CoverOrLyrics(
+                                showLyrics = showLyrics,
+                                artwork = artwork,
+                                songId = songId,
+                                isPlaying = state.isPlaying,
+                                accent = accent,
+                                viewModel = viewModel,
+                                coverModifier = Modifier.size(artSize),
+                                // Les paroles gardent la même hauteur que la pochette, mais toute la largeur
+                                lyricsModifier = Modifier
+                                    .width(screenWidth - 48.dp)
+                                    .height(artSize)
                             )
                             Spacer(Modifier.height(24.dp))
                             PlayerBodyContent(body)
@@ -200,6 +218,30 @@ fun NowPlayingScreen(
             shuffleEnabled = state.shuffleEnabled,
             onDismiss = { showQueue = false }
         )
+    }
+}
+
+@Composable
+private fun CoverOrLyrics(
+    showLyrics: Boolean,
+    artwork: Bitmap?,
+    songId: Long?,
+    isPlaying: Boolean,
+    accent: Color,
+    viewModel: PlayerViewModel,
+    coverModifier: Modifier,
+    lyricsModifier: Modifier
+) {
+    if (showLyrics) {
+        LyricsPanel(
+            songId = songId,
+            isPlaying = isPlaying,
+            accent = accent,
+            viewModel = viewModel,
+            modifier = lyricsModifier
+        )
+    } else {
+        ArtworkImage(bitmap = artwork, cornerRadius = 20.dp, modifier = coverModifier)
     }
 }
 
@@ -247,7 +289,7 @@ private fun PlayerTopBar(
             text = "EN LECTURE",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f)
         )
         Box {
@@ -304,6 +346,8 @@ private class PlayerBody(
     val onRepeat: () -> Unit,
     val onSeek: (Long) -> Unit,
     val currentPosition: () -> Long,
+    val lyricsActive: Boolean,
+    val onToggleLyrics: () -> Unit,
     val onOpenQueue: () -> Unit
 )
 
@@ -312,7 +356,6 @@ private fun PlayerBodyContent(body: PlayerBody) {
     val state = body.state
 
     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-        // Titre, artiste, favori
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -354,7 +397,6 @@ private fun PlayerBodyContent(body: PlayerBody) {
 
         Spacer(Modifier.height(8.dp))
 
-        // Commandes
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -401,14 +443,23 @@ private fun PlayerBodyContent(body: PlayerBody) {
 
         Spacer(Modifier.height(20.dp))
 
-        // Pastille « File d'attente » (la pastille « Paroles » viendra avec les paroles)
+        // Pastilles « Paroles » et « File d'attente »
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
         ) {
             PillButton(
-                label = if (state.queueSize > 0) "File d'attente · ${state.queueIndex + 1}/${state.queueSize}"
-                else "File d'attente",
+                label = "Paroles",
+                icon = Icons.Rounded.Lyrics,
+                selected = body.lyricsActive,
+                accent = body.accent,
+                onClick = body.onToggleLyrics
+            )
+            PillButton(
+                label = "File d'attente",
+                icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                selected = false,
+                accent = body.accent,
                 onClick = body.onOpenQueue
             )
         }
@@ -417,23 +468,37 @@ private fun PlayerBodyContent(body: PlayerBody) {
 }
 
 @Composable
-private fun PillButton(label: String, onClick: () -> Unit) {
+private fun PillButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .heightIn(min = 48.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+            .background(
+                if (selected) accent.copy(alpha = 0.25f)
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+            imageVector = icon,
             contentDescription = null,
+            tint = if (selected) accent else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(20.dp)
         )
         Spacer(Modifier.width(8.dp))
-        Text(text = label, style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -454,7 +519,7 @@ private fun SeekBar(
         position = currentPosition()
         while (isPlaying) {
             if (!dragging) position = currentPosition()
-            delay(250.milliseconds)
+            delay(250)
         }
     }
 
