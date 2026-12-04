@@ -43,6 +43,7 @@ private enum class Confirm { History, Lyrics }
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenEqualizer: () -> Unit,                     // <-- nouveau
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
 ) {
@@ -87,6 +88,13 @@ fun SettingsScreen(
                 ),
                 selected = themeMode,
                 onSelect = viewModel::setThemeMode
+            )
+
+            SectionHeader("Audio")
+            ActionRow(
+                title = "Égaliseur",
+                subtitle = "Préréglages, bandes de fréquences et renforcement des basses",
+                onClick = onOpenEqualizer
             )
 
             SectionHeader("Paroles")

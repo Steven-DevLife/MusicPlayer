@@ -16,6 +16,7 @@ import com.stevendevlife.musicplayer.data.repository.LyricsRepository
 import com.stevendevlife.musicplayer.data.repository.PlaylistRepository
 import com.stevendevlife.musicplayer.player.PlayerConnection
 import com.stevendevlife.musicplayer.player.QueueEntry
+import com.stevendevlife.musicplayer.player.SleepTimer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -24,7 +25,8 @@ import kotlinx.coroutines.launch
 class PlayerViewModel(
     private val player: PlayerConnection,
     private val playlistRepository: PlaylistRepository,
-    private val lyricsRepository: LyricsRepository
+    private val lyricsRepository: LyricsRepository,
+    private val sleepTimer: SleepTimer
 ) : ViewModel() {
 
     val state = player.state
@@ -52,6 +54,12 @@ class PlayerViewModel(
     fun removeQueueItem(index: Int) = player.removeQueueItem(index)
     fun playQueueItem(index: Int) = player.playQueueItem(index)
 
+    // --- Minuteur de sommeil ---
+    val sleepState = sleepTimer.state
+    fun startSleepTimer(minutes: Int) = sleepTimer.startMinutes(minutes)
+    fun startSleepTimerEndOfTrack() = sleepTimer.startEndOfTrack()
+    fun cancelSleepTimer() = sleepTimer.cancel()
+
     // --- Paroles ---
 
     /** Une recherche de paroles est en cours (locale ou en ligne). */
@@ -64,9 +72,7 @@ class PlayerViewModel(
 
     fun lyricsFlow(songId: Long): Flow<LyricsEntity?> = lyricsRepository.observe(songId)
 
-    /**
-     * @param online demande explicite de l'utilisateur (bouton « Chercher en ligne »)
-     */
+    /** @param online demande explicite de l'utilisateur (bouton « Chercher en ligne ») */
     fun loadLyrics(songId: Long, force: Boolean = false, online: Boolean = false) {
         viewModelScope.launch {
             lyricsSearching = true
@@ -95,7 +101,12 @@ class PlayerViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as MusicApp
-                PlayerViewModel(app.playerConnection, app.playlistRepository, app.lyricsRepository)
+                PlayerViewModel(
+                    app.playerConnection,
+                    app.playlistRepository,
+                    app.lyricsRepository,
+                    app.sleepTimer
+                )
             }
         }
     }

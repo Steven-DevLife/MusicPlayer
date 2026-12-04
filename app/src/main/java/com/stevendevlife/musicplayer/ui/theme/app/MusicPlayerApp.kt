@@ -68,6 +68,7 @@ import com.stevendevlife.musicplayer.ui.theme.library.ArtistDetailScreen
 import com.stevendevlife.musicplayer.ui.theme.library.FolderDetailScreen
 import com.stevendevlife.musicplayer.MusicApp
 import com.stevendevlife.musicplayer.ui.theme.settings.SettingsScreen
+import com.stevendevlife.musicplayer.ui.theme.equalizer.EqualizerScreen
 
 
 /** Largeur maximale du contenu : au-delà, les listes seraient trop étirées sur tablette. */
@@ -129,6 +130,7 @@ fun MusicPlayerApp() {
         Destination.Playlists.route, ROUTE_PLAYLIST, ROUTE_FAVORITES -> Destination.Playlists
         Destination.Search.route -> Destination.Search
         Destination.Home.route, ROUTE_SETTINGS -> Destination.Home
+        Destination.Home.route, ROUTE_SETTINGS, ROUTE_EQUALIZER -> Destination.Home
         else -> null
     }
 
@@ -204,7 +206,14 @@ fun MusicPlayerApp() {
                             }
 
                             composable(ROUTE_SETTINGS) {
-                                SettingsScreen(onBack = { navController.popBackStack() })
+                                SettingsScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onOpenEqualizer = { navController.navigate(ROUTE_EQUALIZER) }
+                                )
+                            }
+
+                            composable(ROUTE_EQUALIZER) {
+                                EqualizerScreen(onBack = { navController.popBackStack() })
                             }
 
                             composable(Destination.Library.route) {
@@ -327,11 +336,16 @@ fun MusicPlayerApp() {
                         showNowPlaying = false
                         navController.navigate(albumRoute(albumId))
                     },
+                    onOpenEqualizer = {
+                        showNowPlaying = false
+                        navController.navigate(ROUTE_EQUALIZER)
+                    },
                     onOpenArtist = { name ->
                         showNowPlaying = false
                         navController.navigate(artistRoute(name))
                     },
                     modifier = Modifier.safeDrawingPadding()
+
                 )
             }
         }

@@ -13,7 +13,9 @@ import com.stevendevlife.musicplayer.data.repository.LyricsRepository
 import com.stevendevlife.musicplayer.data.repository.PlaylistRepository
 import com.stevendevlife.musicplayer.data.repository.QueueStore
 import com.stevendevlife.musicplayer.data.repository.SongRepository
+import com.stevendevlife.musicplayer.player.AudioEffectsManager
 import com.stevendevlife.musicplayer.player.PlayerConnection
+import com.stevendevlife.musicplayer.player.SleepTimer
 
 class MusicApp : Application() {
 
@@ -42,4 +44,8 @@ class MusicApp : Application() {
     val queueStore by lazy { QueueStore(database.queueDao(), this) }
 
     val playerConnection by lazy { PlayerConnection(this) }
+
+    // Partagés entre l'interface et le service de lecture (même processus)
+    val sleepTimer by lazy { SleepTimer() }
+    val audioEffects by lazy { AudioEffectsManager(this) }
 }

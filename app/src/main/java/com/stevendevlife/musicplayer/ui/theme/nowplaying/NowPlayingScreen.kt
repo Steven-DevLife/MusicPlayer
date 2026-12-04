@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -63,6 +66,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,6 +79,7 @@ import com.stevendevlife.musicplayer.ui.theme.components.rememberAccentColor
 import com.stevendevlife.musicplayer.ui.theme.components.rememberArtwork
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.text.compareTo
 
 @Composable
 fun NowPlayingScreen(
@@ -82,13 +87,18 @@ fun NowPlayingScreen(
     onAddToPlaylist: (songId: Long) -> Unit,
     onOpenAlbum: (albumId: Long) -> Unit,
     onOpenArtist: (artistName: String) -> Unit,
+    onOpenEqualizer: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PlayerViewModel = viewModel(factory = PlayerViewModel.Factory)
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
+    val sleepState by viewModel.sleepState.collectAsStateWithLifecycle()
+    val sleepLabel = rememberSleepLabel(sleepState)
+
     var showQueue by rememberSaveable { mutableStateOf(false) }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var showSleepTimer by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(onBack = onClose)
 
@@ -119,7 +129,9 @@ fun NowPlayingScreen(
         currentPosition = viewModel::currentPosition,
         lyricsActive = showLyrics,
         onToggleLyrics = { showLyrics = !showLyrics },
-        onOpenQueue = { showQueue = true }
+        onOpenQueue = { showQueue = true },
+        sleepLabel = sleepLabel,
+        onOpenSleepTimer = { showSleepTimer = true }
     )
 
     Box(
@@ -164,7 +176,8 @@ fun NowPlayingScreen(
                             onClose = onClose,
                             onAddToPlaylist = onAddToPlaylist,
                             onOpenAlbum = onOpenAlbum,
-                            onOpenArtist = onOpenArtist
+                            onOpenArtist = onOpenArtist,
+                            onOpenEqualizer = onOpenEqualizer
                         )
                         BodyScroller(modifier = Modifier.weight(1f)) { PlayerBodyContent(body) }
                     }
@@ -177,7 +190,8 @@ fun NowPlayingScreen(
                         onClose = onClose,
                         onAddToPlaylist = onAddToPlaylist,
                         onOpenAlbum = onOpenAlbum,
-                        onOpenArtist = onOpenArtist
+                        onOpenArtist = onOpenArtist,
+                        onOpenEqualizer = onOpenEqualizer
                     )
                     BoxWithConstraints(modifier = Modifier.weight(1f)) {
                         val artSize = minOf(maxWidth - 48.dp, maxHeight * 0.42f, 420.dp)
@@ -217,6 +231,25 @@ fun NowPlayingScreen(
             currentMediaId = state.mediaId,
             shuffleEnabled = state.shuffleEnabled,
             onDismiss = { showQueue = false }
+        )
+    }
+
+    if (showSleepTimer) {
+        SleepTimerDialog(
+            state = sleepState,
+            onMinutes = {
+                viewModel.startSleepTimer(it)
+                showSleepTimer = false
+            },
+            onEndOfTrack = {
+                viewModel.startSleepTimerEndOfTrack()
+                showSleepTimer = false
+            },
+            onCancel = {
+                viewModel.cancelSleepTimer()
+                showSleepTimer = false
+            },
+            onDismiss = { showSleepTimer = false }
         )
     }
 }
@@ -271,7 +304,8 @@ private fun PlayerTopBar(
     onClose: () -> Unit,
     onAddToPlaylist: (Long) -> Unit,
     onOpenAlbum: (Long) -> Unit,
-    onOpenArtist: (String) -> Unit
+    onOpenArtist: (String) -> Unit,
+    onOpenEqualizer: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val songId = state.mediaId?.toLongOrNull()
@@ -324,6 +358,13 @@ private fun PlayerTopBar(
                         }
                     )
                 }
+                DropdownMenuItem(
+                    text = { Text("Égaliseur") },
+                    onClick = {
+                        menuOpen = false
+                        onOpenEqualizer()
+                    }
+                )
             }
         }
     }
@@ -348,9 +389,12 @@ private class PlayerBody(
     val currentPosition: () -> Long,
     val lyricsActive: Boolean,
     val onToggleLyrics: () -> Unit,
-    val onOpenQueue: () -> Unit
+    val onOpenQueue: () -> Unit,
+    val sleepLabel: String?,
+    val onOpenSleepTimer: () -> Unit
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlayerBodyContent(body: PlayerBody) {
     val state = body.state
@@ -443,10 +487,11 @@ private fun PlayerBodyContent(body: PlayerBody) {
 
         Spacer(Modifier.height(20.dp))
 
-        // Pastilles « Paroles » et « File d'attente »
-        Row(
+        // Pastilles : Paroles, File d'attente, Minuteur (elles passent à la ligne si l'écran est étroit)
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             PillButton(
                 label = "Paroles",
@@ -462,6 +507,13 @@ private fun PlayerBodyContent(body: PlayerBody) {
                 accent = body.accent,
                 onClick = body.onOpenQueue
             )
+            PillButton(
+                label = body.sleepLabel ?: "Minuteur",
+                icon = Icons.Rounded.Bedtime,
+                selected = body.sleepLabel != null,
+                accent = body.accent,
+                onClick = body.onOpenSleepTimer
+            )
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -470,7 +522,7 @@ private fun PlayerBodyContent(body: PlayerBody) {
 @Composable
 private fun PillButton(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     selected: Boolean,
     accent: Color,
     onClick: () -> Unit

@@ -30,6 +30,7 @@ import android.provider.MediaStore
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.guava.future
 import kotlin.time.Duration.Companion.milliseconds
+import android.os.SystemClock
 
 class MusicService : MediaLibraryService() {
 
@@ -39,6 +40,11 @@ class MusicService : MediaLibraryService() {
     private val queueStore by lazy { (application as MusicApp).queueStore }
 
     private val historyRepository by lazy { (application as MusicApp).historyRepository }
+
+    private val sleepTimer by lazy { (application as MusicApp).sleepTimer }
+    private val audioEffects by lazy { (application as MusicApp).audioEffects }
+
+    private var sleepJob: Job? = null
 
     private val songRepository by lazy { (application as MusicApp).songRepository }
 
@@ -52,7 +58,8 @@ class MusicService : MediaLibraryService() {
     private var historyJob: Job? = null
     private var recordedFor: String? = null      // morceau dont l'écoute en cours est déjà comptée
 
-    private val persistListener = object : Player.Listener {
+    private val persistListener = @UnstableApi
+    object : Player.Listener {
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             // Seulement quand la file change vraiment (pas lors des simples mises à jour de source)
@@ -80,6 +87,21 @@ class MusicService : MediaLibraryService() {
             }
             scheduleHistoryRecord()            // <-- nouveau
         }
+
+        // L'égaliseur doit suivre la session audio du lecteur si elle change
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            audioEffects.attach(audioSessionId)
+        }
+
+        // « Fin du morceau » : le lecteur s'est mis en pause à la fin du morceau, le minuteur est terminé
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady &&
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
+                sleepTimer.state.value is SleepTimerState.EndOfTrack
+            ) {
+                sleepTimer.cancel()
+            }
+        }
     }
 
     @OptIn(UnstableApi::class)
@@ -99,6 +121,12 @@ class MusicService : MediaLibraryService() {
             .build()
 
         player.addListener(persistListener)
+
+        // Égaliseur attaché à la session audio du lecteur
+        audioEffects.attach(player.audioSessionId)
+
+        // Minuteur de sommeil : le service exécute ce que l'interface demande
+        mainScope.launch { sleepTimer.state.collect { applySleepTimer(it) } }
 
         val openAppIntent = PendingIntent.getActivity(
             this, 0,
@@ -133,6 +161,8 @@ class MusicService : MediaLibraryService() {
         player.release()
         ioExecutor.shutdown()      // laisse finir les écritures déjà demandées
         super.onDestroy()
+        sleepTimer.cancel()
+        audioEffects.release()
     }
 
     // ------------------------------------------------------------------
@@ -154,6 +184,30 @@ class MusicService : MediaLibraryService() {
     private fun saveProgress() {
         if (player.mediaItemCount == 0) return
         queueStore.saveProgress(player.currentMediaItemIndex, player.currentPosition)
+    }
+
+    /** Applique l'état du minuteur : fondu puis pause pour une durée, pause en fin de morceau sinon. */
+    @OptIn(UnstableApi::class)
+    private fun applySleepTimer(state: SleepTimerState) {
+        sleepJob?.cancel()
+        player.volume = 1f                                           // annule un éventuel fondu
+        player.pauseAtEndOfMediaItems = state is SleepTimerState.EndOfTrack
+        if (state !is SleepTimerState.Timed) return
+
+        sleepJob = mainScope.launch {
+            val remaining = state.endsAt - SystemClock.elapsedRealtime()
+            if (remaining > FADE_MS) delay(remaining - FADE_MS)
+
+            // Fondu progressif sur les dernières secondes
+            while (true) {
+                val left = state.endsAt - SystemClock.elapsedRealtime()
+                if (left <= 0L) break
+                player.volume = (left.toFloat() / FADE_MS).coerceIn(0f, 1f)
+                delay(200)
+            }
+            player.pause()
+            sleepTimer.cancel()                                      // revient à « Idle » et rétablit le volume
+        }
     }
 
     /**
@@ -234,5 +288,8 @@ class MusicService : MediaLibraryService() {
     private companion object {
         const val TAG = "MusicService"
         const val HISTORY_AFTER_MS = 10_000L          // <-- nouveau
+        const val FADE_MS = 10_000L
     }
 }
+
+
