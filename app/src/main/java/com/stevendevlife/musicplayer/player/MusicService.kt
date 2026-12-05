@@ -31,6 +31,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.guava.future
 import kotlin.time.Duration.Companion.milliseconds
 import android.os.SystemClock
+import androidx.media3.common.PlaybackException
 
 class MusicService : MediaLibraryService() {
 
@@ -100,6 +101,16 @@ class MusicService : MediaLibraryService() {
                 sleepTimer.state.value is SleepTimerState.EndOfTrack
             ) {
                 sleepTimer.cancel()
+            }
+        }
+
+        // Fichier supprimé, corrompu ou illisible : on saute au morceau suivant au lieu de se figer
+        override fun onPlayerError(error: PlaybackException) {
+            Log.w(TAG, "Erreur de lecture (${error.errorCodeName})", error)
+            if (player.hasNextMediaItem()) {
+                player.seekToNextMediaItem()
+                player.prepare()
+                player.play()
             }
         }
     }
